@@ -105,7 +105,7 @@ async function actingCic(s) {
   if (hit && hit.until > Date.now()) return hit.yes;
   const { actingStaff } = require('./acting');
   const yes = (await actingStaff(httpClock(), s.sid)).has(Number(s.sid));
-  actingCache.set(s.sid, { until: Date.now() + 60e3, yes });
+  actingCache.set(s.sid, { until: Date.now() + 5 * 60e3, yes });   // 5 min: one less database trip on most requests
   return yes;
 }
 

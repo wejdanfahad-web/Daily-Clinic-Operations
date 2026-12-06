@@ -41,7 +41,7 @@ const svg = (paths, size = 13) => {
 };
 const bellIcon = () => svg(['M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9', 'M13.7 21a2 2 0 0 1-3.4 0']);
 
-async function api(path, { method = 'GET', body } = {}) {
+async function apiFetch(path, method, body) {
   const res = await fetch('/api/' + path, {
     method, credentials: 'same-origin',
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
@@ -51,6 +51,59 @@ async function api(path, { method = 'GET', body } = {}) {
   try { data = await res.json(); } catch { /* empty */ }
   if (!res.ok) { const e = new Error(data.error || 'Error ' + res.status); e.status = res.status; throw e; }
   return data;
+}
+
+// ---- Speed (Dec 2026): show the last copy at once, refresh it in the background.
+// Every page waits ~0.5-1.5 s per request because the database is in London and the server in the US.
+// For these read-only lists the browser keeps the last answer and shows it immediately; the fresh
+// answer is fetched behind the scenes and the page redraws only if something changed. Any save
+// (POST) clears the copies, so after a change the next screen is always fresh.
+const SWR = /^(reference|board|duties|bookings\?list=upcoming|n2o-bookings\?list=upcoming|queues|me|announce)(\?|$)/;
+const SWR_MAX_AGE = 12 * 3600e3, SWR_GAP = 20e3;
+const swrKey = (path) => path.replace(/([?&])t=\d+&?/g, '$1').replace(/[?&]$/, '');
+const inflight = new Map();
+const swrStore = {
+  get(k) { try { const v = JSON.parse(localStorage.getItem('swr:' + k) || 'null'); return v && Date.now() - v.at < SWR_MAX_AGE ? v : null; } catch { return null; } },
+  set(k, data) { try { localStorage.setItem('swr:' + k, JSON.stringify({ at: Date.now(), data })); } catch { /* full or blocked */ } },
+  clear() { try { Object.keys(localStorage).filter((k) => k.startsWith('swr:')).forEach((k) => localStorage.removeItem(k)); } catch { /* blocked */ } },
+};
+const lastCheck = new Map();
+let redrawTimer = null;
+function freshArrived(key, data) {
+  // forget what the page kept in memory for this list, then redraw (not while someone is typing)
+  if (key.startsWith('reference')) S.ref = data;
+  else if (key.startsWith('board')) { S.board = null; S.boardsCache = {}; }
+  else if (key.startsWith('bookings')) S.bookings = null;
+  else if (key.startsWith('n2o-bookings')) S.n2o = null;
+  else if (key.startsWith('queues')) S.queues = null;
+  else if (key === 'me') S.me = data.user || null;
+  clearTimeout(redrawTimer);
+  redrawTimer = setTimeout(() => {
+    const a = document.activeElement;
+    const busy = (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || ($('dlg') && $('dlg').open);
+    if (!busy) render();
+  }, 250);
+}
+function revalidate(path, key) {
+  if (inflight.has(key)) return inflight.get(key);
+  const p = apiFetch(path, 'GET').then((data) => {
+    const before = swrStore.get(key);
+    swrStore.set(key, data);
+    if (before && JSON.stringify(before.data) !== JSON.stringify(data)) freshArrived(key, data);
+    return data;
+  }).finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  lastCheck.set(key, Date.now());
+  return p;
+}
+async function api(path, { method = 'GET', body } = {}) {
+  if (method !== 'GET') { swrStore.clear(); return apiFetch(path, method, body); }
+  const key = swrKey(path);
+  if (!SWR.test(key)) return apiFetch(path, 'GET');
+  const cached = swrStore.get(key);
+  if (!cached) return revalidate(path, key);               // first time: wait for the network
+  if (Date.now() - (lastCheck.get(key) || 0) > SWR_GAP) revalidate(path, key).catch(() => {});
+  return cached.data;                                       // instant
 }
 
 let toastTimer;
@@ -1293,7 +1346,11 @@ document.addEventListener('DOMContentLoaded', async function start() {
   if (EMBED) document.documentElement.classList.add('embed');
   readHash();
   if (EMBED) S.tab = 'assign';
-  else await loadMe();
+  // ask for the common lists all at once instead of one after another
+  api('reference').catch(() => {});
+  const d0 = isWeekend(TODAY()) ? nextWorkday(TODAY()) : TODAY();
+  api('duties?date=' + d0).catch(() => {}); api('duties?date=' + nextWorkday(d0)).catch(() => {});
+  if (!EMBED) await loadMe();
   render();
   // refresh the board every 2 minutes while the page is open
   // Refresh the board every 2 minutes, but never while someone is typing (an announcement, a booking…)
