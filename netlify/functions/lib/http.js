@@ -15,10 +15,14 @@ function json(status, body, extraHeaders = {}) {
 
 // Public read endpoints: let Netlify's CDN cache them briefly so a whole clinic
 // opening the page at 8:30 doesn't hit the database dozens of times.
-function cachedJson(body, seconds = 60) {
+// tag: lets a save clear this copy at once (lib/purge.js), so it can be kept longer at the edge
+function cachedJson(body, seconds = 60, tag = null) {
+  // keep it long only when a save can really clear it; otherwise the old 60-second copy
+  if (tag && !(process.env.NETLIFY_PURGE_API_TOKEN && process.env.SITE_ID)) seconds = Math.min(seconds, 60);
   return json(200, body, {
     'Cache-Control': 'public, max-age=0, must-revalidate',
-    'Netlify-CDN-Cache-Control': `public, s-maxage=${seconds}, stale-while-revalidate=${seconds * 2}`,
+    'Netlify-CDN-Cache-Control': `public, durable, s-maxage=${seconds}, stale-while-revalidate=${seconds * 2}`,
+    ...(tag ? { 'Netlify-Cache-Tag': tag } : {}),
     // signed-in people (CIC sees days ahead) never share a cached copy with the public
     'Netlify-Vary': 'query,cookie=endo_session',
   });
@@ -142,6 +146,8 @@ function releasedToStaff(date) {
 const isIsoDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + 'T00:00:00Z'));
 
 // Wrap a handler: method check + uniform error responses.
+// saves that change what the public board, duties or lists show
+const PURGE_ON = /\/(assign|planner|duties|timetable|staff-admin|booking-action|bootstrap)\b/;
 function handler(methods, fn) {
   return async (event, context) => {
     if (!methods.includes(event.httpMethod)) return json(405, { error: 'Method not allowed.' }, { Allow: methods.join(', ') });
@@ -150,7 +156,10 @@ function handler(methods, fn) {
       if (s && s.role !== 'ADMIN' && await actingCic(s).catch(() => false)) {
         event._acting = { ...s, role: 'ADMIN', acting: true, name: `${s.name} (acting CIC)` };
       }
-      return await fn(event, context);
+      const out = await fn(event, context);
+      // any successful save clears the public copies kept at the edge
+      if (event.httpMethod !== 'GET' && out && out.statusCode < 400 && PURGE_ON.test(event.path || '')) await require('./purge').purge();
+      return out;
     } catch (err) {
       if (err instanceof HttpError) return json(err.status, { error: err.message });
       if (err instanceof DbError) return json(err.status, { error: err.message });

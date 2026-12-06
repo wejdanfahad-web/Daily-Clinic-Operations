@@ -14,5 +14,5 @@ exports.handler = handler(['GET'], async () => {
             WHERE is_active = 'Y' ORDER BY sort_order`),
     query(`SELECT session_code, starts_at, ends_at FROM session_times ORDER BY session_code`),
   ]);
-  return cachedJson({ clinics, categories, doctors, staff, types, sessions }, 300);
+  return cachedJson({ clinics, categories, doctors, staff, types, sessions }, 3600, 'reference');   // cleared on every save
 });

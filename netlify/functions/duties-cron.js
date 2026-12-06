@@ -20,6 +20,7 @@ exports.handler = async () => {
     if (p && fresh.has(p.staff_id)) sent.push(await notifyStaff(p.staff_id, { eventType: 'DAILY_DUTY', title: 'Your duty today', body: label[sess], url: `/#/assign/${date}`, dedupeKey: `DUTY:${date}:INST_${sess}:${p.staff_id}`, notBefore }));
   }
   for (const c of duties.crash.filter((x) => fresh.has(x.staff_id))) sent.push(await notifyStaff(c.staff_id, { eventType: 'DAILY_DUTY', title: 'Your duty today', body: 'Crash cart check before 8:30', url: `/#/assign/${date}`, dedupeKey: `DUTY:${date}:CRASH:${c.staff_id}`, notBefore }));
+  await require('./lib/purge').purge(['duties', 'board']);
   console.log('duties-cron', date, JSON.stringify(duties), sent.map((s) => s.status));
   return { statusCode: 200, body: JSON.stringify({ date, duties }) };
 };

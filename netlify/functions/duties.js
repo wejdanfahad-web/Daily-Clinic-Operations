@@ -34,7 +34,7 @@ exports.handler = handler(['GET', 'POST'], async (event) => {
     }
     const d = await computeDuties(date, prior);
     const body = { date, instruments: d.instruments, crash: d.crash, allRecorded: d.allRecorded, skipped: cic ? d.skipped : undefined };
-    return cic ? json(200, body) : cachedJson(body, 60);
+    return cic ? json(200, body) : cachedJson(body, 600, 'duties');   // cleared on every save
   }
 
   const user = requireCic(event);

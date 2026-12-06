@@ -13,7 +13,7 @@ exports.handler = handler(['GET'], async (event) => {
   const isCic = s && s.role === 'ADMIN' && !s.mustChange;
   // Staff and the public see a day only from 07:30 on that day; the CIC sees it ahead.
   if (!isCic && !releasedToStaff(date)) {
-    return cachedJson({ date, hidden: true, visible_from: `${date} ${STAFF_RELEASE}`, assignments: [] }, 30);
+    return cachedJson({ date, hidden: true, visible_from: `${date} ${STAFF_RELEASE}`, assignments: [] }, 30, 'board');
   }
 
   const rows = await query(`
@@ -25,5 +25,5 @@ exports.handler = handler(['GET'], async (event) => {
      ORDER BY session_code, clinic_id NULLS LAST, staff_name`, { d: date });
 
   const body = { date, assignments: rows };
-  return live ? json(200, body) : cachedJson(body, 60);
+  return live ? json(200, body) : cachedJson(body, 3600, 'board');   // cleared on every save
 });

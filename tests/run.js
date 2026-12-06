@@ -245,7 +245,8 @@ function ev(method, { body, query, cookie } = {}) {
   await t('board: public response is CDN-cached; live=1 requires sign-in', async () => {
     responder = () => rows([]);
     let r = await F('board')(ev('GET', { query: { date: '2026-10-15' } }));
-    assert.match(r.headers['Netlify-CDN-Cache-Control'], /s-maxage=60/);
+    assert.match(r.headers['Netlify-CDN-Cache-Control'], /s-maxage=60/, 'no purge token in tests: stays at 60 s');
+    assert.strictEqual(r.headers['Netlify-Cache-Tag'], 'board', 'tagged so a save can clear it');
     r = await F('board')(ev('GET', { query: { date: '2026-10-15', live: '1' } }));
     assert.strictEqual(r.statusCode, 401);
   });
@@ -641,6 +642,22 @@ function ev(method, { body, query, cookie } = {}) {
     await m.ensureSchema();
     assert.strictEqual(calls.length, 1, 'one round trip, not one per step');
     m._reset();
+  });
+
+  await t('speed: public board kept 1 h at the edge and cleared by any schedule save', async () => {
+    const H = require('../netlify/functions/lib/http');
+    process.env.NETLIFY_PURGE_API_TOKEN = 'x'; process.env.SITE_ID = 'site';
+    const real = globalThis.fetch; const purged = [];
+    globalThis.fetch = async (url, opts) => { if (String(url).includes('api.netlify.com')) { purged.push(JSON.parse(opts.body)); return new Response('{}', { status: 200 }); } return real(url, opts); };
+    try {
+      const c = H.cachedJson({ a: 1 }, 3600, 'board');
+      assert.match(c.headers['Netlify-CDN-Cache-Control'], /s-maxage=3600/);
+      const save = H.handler(['POST'], async () => H.json(200, { ok: true }));
+      await save({ httpMethod: 'POST', path: '/api/assign', headers: {} });
+      assert.deepStrictEqual(purged[0].cache_tags, ['board', 'duties', 'reference']);
+      await save({ httpMethod: 'POST', path: '/api/login', headers: {} });
+      assert.strictEqual(purged.length, 1, 'signing in clears nothing');
+    } finally { globalThis.fetch = real; delete process.env.NETLIFY_PURGE_API_TOKEN; delete process.env.SITE_ID; }
   });
 
   await t('vitals check: CIC told at 08:45 when nobody is on AM Vitals; weekends skipped', async () => {
