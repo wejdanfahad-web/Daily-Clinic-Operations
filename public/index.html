@@ -14,14 +14,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=20261206b">
+<link rel="stylesheet" href="/styles.css?v=20261214a">
 </head>
 <body>
 <header class="top">
   <div class="top-inner">
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#9FD8CF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3c-2.5 0-4 2-4 4.5 0 3 1.2 5 2 8 .6 2.3 1 5.5 2.6 5.5 1.7 0 1.6-4.5 4.4-4.5s2.7 4.5 4.4 4.5c1.6 0 2-3.2 2.6-5.5.8-3 2-5 2-8C21 5 19.5 3 17 3c-2 0-3 1-5 1S9 3 7 3z"/></svg>
-      <div><b>ENDO Clinic Operations</b><small>Endodontic Department · Staff, rotations &amp; daily assignments</small></div>
+      <div><b><span class="d-inline">ENDO Clinic Operations</span><span class="m-inline">ENDO Ops</span></b><small class="d-block">Endodontic Department · Staff, rotations &amp; daily assignments</small><small class="m-block" id="roleLabelM"></small></div>
     </div>
     <nav class="tabs" id="tabs" aria-label="Sections"></nav>
     <div class="who">
@@ -29,6 +29,9 @@
       <div class="role" id="roleLabel">Public view</div>
       <button type="button" id="authBtn">Staff sign in</button>
     </div>
+    <button type="button" id="menuBtn" class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="tabs" hidden>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
   </div>
 </header>
 <main id="app"><div class="loading">Loading…</div></main>
@@ -65,11 +68,11 @@
     </div>
   </footer>
 
-<div style="text-align:center;font-size:11px;color:#8A9693;padding:6px 0 14px">Version 6 Dec · Instant public board</div>
+<div style="text-align:center;font-size:11px;color:#8A9693;padding:6px 0 14px">Version 14 Dec · Phone layout</div>
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
-<script src="/app.js?v=20261206b" defer></script>
-<script src="/lib/names.js?v=20261206b" defer></script>
-<script src="/pages.js?v=20261206b" defer></script>
+<script src="/app.js?v=20261214a" defer></script>
+<script src="/lib/names.js?v=20261214a" defer></script>
+<script src="/pages.js?v=20261214a" defer></script>
 </body>
 </html>

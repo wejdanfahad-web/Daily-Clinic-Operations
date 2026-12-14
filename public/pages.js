@@ -421,7 +421,7 @@ PAGES.planner = async function renderPlanner(app) {
     h('span', { class: 'note' }, P.data.semester ? 'Timetable: ' + P.data.semester : 'No confirmed timetable covers this date — confirm one on the Timetable page.')));
 
   const saveState = h('span', { id: 'plSave', class: 'badge-day other' }, saveStateText());
-  const toolbar = h('div', { class: 'card pad', style: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: '8px' } },
+  const toolbar = h('div', { class: 'card pad pl-toolbar', style: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: '8px' } },
     h('button', { type: 'button', class: 'btn', onclick: () => setDate(nextWorkday(date, -1)) }, '← Previous'),
     dateInput,
     h('button', { type: 'button', class: 'btn', onclick: () => setDate(nextWorkday(date, 1)) }, 'Next →'),
@@ -435,7 +435,7 @@ PAGES.planner = async function renderPlanner(app) {
       if (P.draft && !confirm('Replace the draft with what is currently published on the board?')) return;
       P.draft = boardAsDraft(P.data.board); scheduleSave(); render();
     } }, 'Start from board'),
-    h('button', { type: 'button', class: 'btn primary', disabled: weekend || !P.draft, onclick: async (e) => {
+    h('button', { type: 'button', class: 'btn primary pl-publish', disabled: weekend || !P.draft, onclick: async (e) => {
       const issues = plannerChecks().filter((i) => i.sev === 'high');
       if (issues.length && !confirm(`There are ${issues.length} check(s) to look at. Publish anyway?`)) return;
       e.target.disabled = true;
@@ -463,6 +463,13 @@ PAGES.planner = async function renderPlanner(app) {
   } else {
     const staff = [...S.ref.staff].sort((a, b) => (a.home_clinic_id ?? 999) - (b.home_clinic_id ?? 999));
     const tbody = h('tbody');
+    // phones: one card per assistant, AM and PM side by side (same tap-to-edit boxes)
+    const issuesNow = plannerChecks().filter((i) => i.sev === 'high');
+    const mWrap = h('div', { class: 'mcards m-only' },
+      issuesNow.length ? h('a', { href: '#plChecks', class: 'msg bad pl-checklink', onclick: (e) => { e.preventDefault(); const c = document.getElementById('plChecks'); if (c) c.scrollIntoView({ behavior: 'smooth' }); } },
+        h('span', null, h('b', null, `${issuesNow.length} check${issuesNow.length === 1 ? '' : 's'}`), ' need you'), h('span', { 'aria-hidden': 'true' }, '›')) : null,
+      h('div', { class: 'mhead' }, h('span', null, 'AM'), h('span', null, 'PM')));
+    const mCardsList = [];
     for (const s of staff) {
       const row = P.draft[s.staff_id] || { AM: [], PM: [] };
       const cell = (sess) => {
@@ -494,9 +501,12 @@ PAGES.planner = async function renderPlanner(app) {
         return btn;
       };
       tbody.appendChild(h('tr', null, h('td', { class: 'name' }, s.display_name), h('td', { class: 'ci' }, s.home_clinic_id ?? '—'), h('td', null, cell('AM')), h('td', null, cell('PM'))));
+      mCardsList.push(h('article', { class: 'mcard' }, h('b', { class: 'mname' }, s.display_name), h('div', { class: 'mgrid' }, cell('AM'), cell('PM'))));
     }
+    for (const c of mCardsList) mWrap.appendChild(c);
+    board.appendChild(mWrap);
     board.appendChild(h('div', { class: 'card-head' }, h('h2', null, 'Draft'), h('span', { class: 'note' }, 'Tap a cell to edit · drag a doctor to another assistant (same session) · nothing goes live until you publish')));
-    board.appendChild(h('div', { class: 'scroll-x' }, h('table', { class: 'grid board-table' },
+    board.appendChild(h('div', { class: 'scroll-x d-only' }, h('table', { class: 'grid board-table' },
       h('thead', null, h('tr', null, h('th', { scope: 'col', style: { width: '150px' } }, 'Assistant'), h('th', { scope: 'col', style: { width: '76px' } }, 'Clinic #'), h('th', { scope: 'col' }, sessLabel('AM')), h('th', { scope: 'col' }, sessLabel('PM')))),
       tbody)));
   }
@@ -505,6 +515,7 @@ PAGES.planner = async function renderPlanner(app) {
   const issues = P.draft ? plannerChecks() : [];
   const high = issues.filter((i) => i.sev === 'high'), low = issues.filter((i) => i.sev === 'low');
   const checks = cardSection('Checks');
+  checks.id = 'plChecks';
   if (!P.draft) checks.appendChild(h('div', { class: 'note' }, 'Checks appear once there is a draft.'));
   else if (!issues.length) checks.appendChild(h('div', { class: 'msg ok' }, 'All good: every timetable doctor has an assistant, Vitals and Screening are covered and nobody is double-booked.'));
   else {

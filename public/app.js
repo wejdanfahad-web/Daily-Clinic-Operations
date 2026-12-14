@@ -129,6 +129,7 @@ const daysBetween = (a, b) => Math.round((isoToDate(b) - isoToDate(a)) / 86400e3
 
 // ---------------------------------------------------------------- state
 const S = {
+  mTab: 'board',     // phone quick tab on the daily page
   me: null,
   ref: null,          // reference lists
   tab: 'assign',
@@ -204,6 +205,18 @@ function renderHeader() {
     : S.me.role === 'ADMIN' ? `${S.me.name} · CIC`
     : `${S.me.name} · Staff${S.me.inCharge ? ' · in charge (' + S.me.inChargeSession + ')' : ''}`;
   $('authBtn').textContent = S.me ? 'Sign out' : 'Staff sign in';
+  // phones: the tabs live in a ☰ menu (only when there is more than one), with Sign out at the end
+  $('roleLabelM').textContent = $('roleLabel').textContent;
+  const many = TABS.filter(tabAllowed).length > 1;
+  $('menuBtn').hidden = !many;
+  document.body.classList.toggle('has-menu', many);
+  if (S.me) nav.appendChild(h('button', { type: 'button', class: 'tab m-flex menu-signout', onclick: () => $('authBtn').click() }, 'Sign out'));
+  setMenu(false);
+}
+function setMenu(open) {
+  document.body.classList.toggle('menu-open', open);
+  $('menuBtn').setAttribute('aria-expanded', String(open));
+  $('menuBtn').setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
 }
 
 // ---------------------------------------------------------------- dialogs
@@ -401,6 +414,117 @@ function kpis(assignments, model) {
     card('Surgeries', surg, surg === 1 ? 'surgery today' : 'surgeries'));
 }
 
+// ---------------------------------------------------------------- phone layout (Dec 2026)
+// On screens up to 700 px the board is drawn as one card per assistant with AM and PM side by side.
+// Every chip with a doctor (and surgery) carries the clinic number; in charge, duties without a doctor,
+// leave and excuse carry none. Desktop keeps the table.
+function mChips(group, homeClinic) {
+  const first = group[0];
+  const { types } = refMaps();
+  const t = types[first.type_code] || { category: first.category, type_name: first.type_name };
+  const tag = (c) => (c ? h('span', { class: 'mtag' }, String(c)) : null);
+  if (first.type_code === 'SURGERY') {
+    return [h('span', { class: 'mchip surg' }, h('span', null, 'Surgery · ' + group.map((g) => g.doctor_name).filter(Boolean).join(' + ')), tag(first.clinic_id || homeClinic))];
+  }
+  if (first.type_code === 'IN_CHARGE') return [h('span', { class: 'mchip charge' }, 'In charge')];
+  if (t.category === 'UNAVAILABLE') return [h('span', { class: 'mchip off' }, t.type_name || first.type_name)];
+  if (t.category === 'DUTY') return [h('span', { class: 'mchip duty' }, first.type_name)];
+  return group.map((g) => h('span', { class: 'mchip', style: catStyle(g.doctor_category) },
+    h('span', null, h('b', { class: 'cat' }, catLabel(g.doctor_category)), ' ', g.doctor_name || g.type_name, first.type_code === 'PEDO' ? ' · PEDO' : ''),
+    tag(g.clinic_id || homeClinic)));
+}
+function mCards(model, editable) {
+  const wrap = h('div', { class: 'mcards m-only' });
+  wrap.appendChild(h('div', { class: 'mhead' }, h('span', null, 'AM · 9:00'), h('span', null, 'PM · 1:00')));
+  for (const m of model) {
+    const allDay = m.unavailable && groupsFor(m.rows).length === 1 && m.rows.every((r) => r.session_code === 'DAY');
+    if (allDay) {
+      const g = m.rows[0];
+      const label = (refMaps().types[g.type_code] || {}).type_name || g.type_name;
+      const inner = [h('b', { class: 'mname' }, m.staff.display_name), h('span', { class: 'mchip off' }, label + ' · all day')];
+      wrap.appendChild(editable
+        ? h('button', { type: 'button', class: 'mcard off one', 'aria-label': `${m.staff.display_name}: edit`, onclick: () => editCell(m, 'AM') }, inner)
+        : h('article', { class: 'mcard off one' }, inner));
+      continue;
+    }
+    const cell = (sess, rows) => {
+      const chips = groupsFor(rows).flatMap((g) => {
+        const c = mChips(g, m.staff.home_clinic_id);
+        const n = g[0].notes;
+        return n && g[0].category !== 'DUTY' && !/^Booking #\d+$/.test(n) ? [...c, h('span', { class: 'cnote' }, n)] : c;
+      });
+      const inner = chips.length ? chips : [h('span', { class: 'empty' }, editable ? '+ assign' : '—')];
+      return editable
+        ? h('button', { type: 'button', class: 'mcell', 'aria-label': `${m.staff.display_name}, ${sess}: edit`, onclick: () => editCell(m, sess) }, inner)
+        : h('div', { class: 'mcell' }, inner);
+    };
+    wrap.appendChild(h('article', { class: 'mcard' + (m.unavailable ? ' off' : '') },
+      h('b', { class: 'mname' }, m.staff.display_name),
+      h('div', { class: 'mgrid' }, cell('AM', m.am), cell('PM', m.pm))));
+  }
+  return wrap;
+}
+function mKpis(assignments, model) {
+  const onDuty = model.filter((m) => m.rows.some((r) => r.category !== 'UNAVAILABLE')).length;
+  const off = model.filter((m) => m.unavailable).length;
+  const docs = (sess) => new Set(assignments.filter((a) => a.doctor_id && (a.session_code === sess || a.session_code === 'DAY')).map((a) => a.doctor_id)).size;
+  const surg = new Set(assignments.filter((a) => a.type_code === 'SURGERY').map((a) => a.assignment_group_id)).size;
+  const tile = (v, l, cls) => h('div', { class: 'mkpi' }, h('div', { class: 'v' + (cls ? ' ' + cls : '') }, v), h('div', { class: 'l' }, l));
+  const charge = [...new Set(assignments.filter((a) => a.type_code === 'IN_CHARGE').map((a) => a.staff_name))];
+  return h('section', { class: 'mkpis m-only', 'aria-label': 'Today at a glance' },
+    tile(h('span', null, onDuty, h('small', null, '/' + S.ref.staff.length)), 'On duty'),
+    tile(off, 'Away', 'bad'),
+    tile(h('span', null, docs('AM'), h('small', null, ' · ' + docs('PM'))), 'Doctors AM·PM'),
+    tile(surg, surg === 1 ? 'Surgery' : 'Surgeries'),
+    charge.length ? h('div', { class: 'mcharge' }, h('span', null, 'In charge today'), h('span', { class: 'mwho' }, charge.join(', '))) : null);
+}
+function mDayBar(date) {
+  const today = TODAY();
+  const pick = h('input', { type: 'date', value: date, class: 'mdate-in', 'aria-label': 'Go to date', onchange: (e) => e.target.value && go('assign', e.target.value) });
+  const badge = date === today ? h('span', { class: 'badge-day' }, 'TODAY') : h('span', { class: 'badge-day other' }, date < today ? 'PAST' : 'UPCOMING');
+  return h('nav', { class: 'mday m-only', 'aria-label': 'Day' },
+    h('button', { type: 'button', class: 'mday-btn', 'aria-label': 'Previous day', onclick: () => go('assign', nextWorkday(date, -1)) }, '‹'),
+    h('label', { class: 'mday-mid' }, h('b', null, `${DAYS[dow(date)]} ${Number(date.slice(8))} ${MONTHS[Number(date.slice(5, 7)) - 1].slice(0, 3)}`), badge, pick),
+    h('button', { type: 'button', class: 'mday-btn', 'aria-label': 'Next day', onclick: () => go('assign', nextWorkday(date, 1)) }, '›'));
+}
+// Doctors pick their name and the board shows only the assistant(s) with them (phones and desktop)
+function readDocFilter() { try { return Number(localStorage.getItem('docFilter')) || 0; } catch { return 0; } }
+function findClinicCard(assignments) {
+  const docs = new Map();
+  for (const a of assignments) if (a.doctor_id && a.doctor_name) docs.set(Number(a.doctor_id), a.doctor_name);
+  if (!docs.size) return null;
+  const cur = readDocFilter();
+  const sel = h('select', { class: 'in', id: 'docPick', 'aria-label': 'Your name' },
+    h('option', { value: '' }, 'Choose your name'),
+    [...docs].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => h('option', { value: id, selected: id === cur }, n)));
+  const apply = () => { try { if (sel.value) localStorage.setItem('docFilter', sel.value); else localStorage.removeItem('docFilter'); } catch { /* private mode */ } render(); };
+  return h('section', { class: 'card find-clinic', 'aria-label': 'Find your clinic' },
+    h('div', { class: 'row-between' }, h('label', { for: 'docPick', class: 'fc-l' }, 'Find your clinic'), h('span', { class: 'pill surg' }, 'For doctors')),
+    h('div', { class: 'fc-row' }, sel, h('button', { type: 'button', class: 'btn', onclick: apply }, refreshIcon(), 'Refresh')));
+}
+function refreshIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({ width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  const p = document.createElementNS(ns, 'path'); p.setAttribute('d', 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7'); svg.appendChild(p);
+  return svg;
+}
+// Phone quick tabs under the header: Board · Duties (CIC) · Bookings · More
+function mTabs(scope) {
+  const tabs = [['board', 'Board'], ...(isCic() ? [['duties', 'Duties']] : []), ['book', 'Bookings'], ...(isStaff() ? [['more', 'More']] : [])];
+  if (!tabs.some(([k]) => k === S.mTab)) S.mTab = 'board';
+  scope.dataset.mtab = S.mTab;
+  const bar = h('div', { class: 'mtabs m-only', role: 'tablist', 'aria-label': 'Sections', style: { gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` } });
+  for (const [k, label] of tabs) {
+    bar.appendChild(h('button', { type: 'button', role: 'tab', 'aria-selected': String(S.mTab === k), onclick: (e) => {
+      S.mTab = k; scope.dataset.mtab = k;
+      for (const b of bar.children) b.setAttribute('aria-selected', String(b === e.currentTarget));
+      window.scrollTo({ top: 0 });
+    } }, label));
+  }
+  return bar;
+}
+
 // ---------------------------------------------------------------- page: daily assignment
 async function renderAssign(app) {
   await loadRef();
@@ -420,7 +544,11 @@ async function renderAssign(app) {
   const editable = canEditDay();
   const hidden = !!S.board.hidden;
 
-  if (!hidden) app.appendChild(kpis(assignments, model));
+  const docF = readDocFilter();
+  const docName = docF && (assignments.find((a) => Number(a.doctor_id) === docF) || {}).doctor_name;
+  const shown = docName ? model.filter((m) => m.rows.some((r) => Number(r.doctor_id) === docF)) : model;
+  app.appendChild(mDayBar(date));
+  if (!hidden) { const k = kpis(assignments, model); k.classList.add('d-only'); app.appendChild(k); const mk = mKpis(assignments, model); mk.dataset.m = 'board'; app.appendChild(mk); }
 
   const today = TODAY();
   const badge = date === today ? h('span', { class: 'badge-day' }, 'TODAY') : h('span', { class: 'badge-day other' }, date < today ? 'PAST' : 'UPCOMING');
@@ -444,8 +572,12 @@ async function renderAssign(app) {
       board.appendChild(h('div', { class: 'msg', style: { margin: '12px 20px 0', background: '#F7F8F6', color: '#3E4B48' } },
         editable ? 'Nothing recorded for this day yet. Tap any cell below to start assigning.' : 'The assignments for this day have not been published yet.'));
     }
+    if (docName) {
+      board.appendChild(h('div', { class: 'msg doc-filter' }, h('span', null, `Showing ${docName}'s clinic only`),
+        h('button', { type: 'button', class: 'linkish', onclick: () => { try { localStorage.removeItem('docFilter'); } catch { /* */ } render(); } }, 'Show everyone')));
+    }
     const tbody = h('tbody');
-    for (const m of model) {
+    for (const m of shown) {
       const cell = (sess, rows) => {
         const chips = groupsFor(rows).flatMap((g) => {
           const c = chipFor(g, m.staff.home_clinic_id);
@@ -463,7 +595,8 @@ async function renderAssign(app) {
         h('td', null, cell('AM', m.am)),
         h('td', null, cell('PM', m.pm))));
     }
-    board.appendChild(h('div', { class: 'scroll-x' },
+    board.appendChild(mCards(shown, editable));
+    board.appendChild(h('div', { class: 'scroll-x d-only' },
       h('table', { class: 'grid board-table' },
         h('thead', null, h('tr', null,
           h('th', { scope: 'col', style: { width: '150px' } }, 'Assistant'),
@@ -486,7 +619,7 @@ async function renderAssign(app) {
   }
 
   const dateInput = h('input', { type: 'date', value: date, onchange: (e) => e.target.value && go('assign', e.target.value) });
-  board.appendChild(h('nav', { class: 'daynav', 'aria-label': 'Choose day' },
+  board.appendChild(h('nav', { class: 'daynav d-flex', 'aria-label': 'Choose day' },
     h('button', { type: 'button', class: 'btn', onclick: () => go('assign', nextWorkday(date, -1)) }, '← Previous day'),
     h('div', { class: 'mid' },
       h('label', null, 'Go to date', dateInput),
@@ -494,19 +627,26 @@ async function renderAssign(app) {
     h('button', { type: 'button', class: 'btn', onclick: () => go('assign', nextWorkday(date, 1)) }, 'Next day →')));
 
   const side = h('div', { class: 'side' });
-  const mainCol = h('div', { class: 'maincol' }, board);
-  app.appendChild(h('div', { class: 'daily' }, mainCol, side));
+  const fc = !hidden ? findClinicCard(assignments) : null;
+  board.dataset.m = 'board';
+  const mainCol = h('div', { class: 'maincol' }, fc, board);
+  if (fc) fc.dataset.m = 'board';
+  const daily = h('div', { class: 'daily' }, mainCol, side);
+  if (!EMBED) app.insertBefore(mTabs(app), app.children[1] || null);   // right under the day bar
+  else delete app.dataset.mtab;
+  app.appendChild(daily);
+  const put = (parent, el, group) => { if (el) { el.dataset.m = group; parent.appendChild(el); } return el; };
   if (EMBED) { /* read-only board */ }
-  else if (isCic()) mainCol.appendChild(announceCard());
-  else if (isStaff()) { const a = await myAnnouncementsCard(); if (a) mainCol.appendChild(a); }
+  else if (isCic()) put(mainCol, announceCard(), 'more');
+  else if (isStaff()) put(mainCol, await myAnnouncementsCard(), 'board');
 
-  side.appendChild(await dutiesCard(date));
+  put(side, await dutiesCard(date), isCic() ? 'duties' : 'board');
   if (EMBED) return;
-  if (isStaff()) side.appendChild(notifyCard());
-  side.appendChild(bookSurgeryCard());
-  if (isCic()) side.appendChild(await upcomingSurgeriesCard());
-  side.appendChild(bookN2OCard());
-  if (isCic()) side.appendChild(await upcomingN2OCard());
+  if (isStaff()) put(side, notifyCard(), 'more');
+  put(side, bookSurgeryCard(), 'book');
+  if (isCic()) put(side, await upcomingSurgeriesCard(), 'book');
+  put(side, bookN2OCard(), 'book');
+  if (isCic()) put(side, await upcomingN2OCard(), 'book');
 }
 
 // ---------- CIC cell editor
@@ -1332,6 +1472,7 @@ async function render() {
 }
 
 // ---------------------------------------------------------------- start
+$('menuBtn').addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
 $('authBtn').addEventListener('click', async () => {
   if (S.me) {
     await releaseDevice();
