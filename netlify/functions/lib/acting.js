@@ -1,7 +1,8 @@
 // Who is acting as CIC right now: the staff assigned "In charge" on a working day, from 15:00 on the
 // previous working day until the end of the session they are in charge of (AM 13:00, PM/DAY 16:30).
-// Sunday's in charge is also the week's back-up CIC: from the moment that assignment was recorded until
-// the end of the following Saturday, so they can make or fix the schedule on Thursday and the weekend.
+// Sunday's in charge starts from the moment that assignment was recorded (if before Thursday 15:00), so they
+// can make or fix the schedule on Thursday and the weekend, and ends with the Sunday shift at 16:30
+// (if they are in charge on Monday too, the normal rule carries them on from Sunday 15:00).
 const { query } = require('./db');
 
 const SESSION_END = { AM: '13:00', PM: '16:30', DAY: '16:30' };
@@ -26,7 +27,7 @@ function actingFrom(rows, now) {
     if (isSunday(r.work_date)) {
       const std = `${prevWorkday(r.work_date)} ${FROM_TIME}`;
       const from = r.recorded_at && r.recorded_at < std ? r.recorded_at : std;   // from when assigned (or Thu 15:00 rule)
-      if (stamp >= from && stamp < `${addDays(r.work_date, 7)} 00:00`) ids.add(Number(r.staff_id));   // to Saturday night
+      if (stamp >= from && stamp < `${r.work_date} 16:30`) ids.add(Number(r.staff_id));   // to the end of the Sunday shift
     }
     const k = `${r.staff_id}|${r.work_date}`;
     const e = SESSION_END[r.session_code] || '16:30';
