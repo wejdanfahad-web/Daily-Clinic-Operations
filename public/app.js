@@ -210,6 +210,7 @@ function renderHeader() {
   const many = TABS.filter(tabAllowed).length > 1;
   $('menuBtn').hidden = !many;
   document.body.classList.toggle('has-menu', many);
+  if (S.me) nav.appendChild(h('button', { type: 'button', class: 'tab m-flex menu-proto', onclick: () => $('protoBtn').click() }, 'Department Protocol'));
   if (S.me) nav.appendChild(h('button', { type: 'button', class: 'tab m-flex menu-signout', onclick: () => $('authBtn').click() }, 'Sign out'));
   setMenu(false);
 }

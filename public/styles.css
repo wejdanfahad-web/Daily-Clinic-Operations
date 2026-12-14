@@ -315,7 +315,7 @@ table.mgrid tr.total td { font-family: var(--mono); font-size: 11px; color: var(
 /* Department Protocol chip (phones) — jumps to the timing protocol footer */
 @media (max-width: 700px) {
   .proto-chip { flex: none; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 2px; border: 0; background: transparent; cursor: pointer; }
-  .proto-chip > span { background: #1F3E3D; color: #9FD8CF; border: 1px solid #3A5856; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 11px; line-height: 1.15; text-align: center; white-space: nowrap; }
+  .proto-chip > span { display: flex; align-items: center; justify-content: center; min-height: 44px; box-sizing: border-box; color: #F3F4F1; border: 1px solid #3A5856; padding: 4px 10px; border-radius: 8px; font-weight: 600; font-size: 13px; line-height: 1.15; text-align: center; white-space: nowrap; }
 }
 @media (max-width: 700px) {
   #timing-protocol { scroll-margin-top: 56px; }
@@ -323,4 +323,8 @@ table.mgrid tr.total td { font-family: var(--mono); font-size: 11px; color: var(
   .top .brand > svg { flex: none; }
   .top .brand > div { min-width: 0; }
   .top .brand small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 700px) {
+  body.menu-open .menu-proto { border-top: 1px solid var(--line); border-radius: 0; margin-top: 8px; }
+  body.menu-open .menu-proto + .menu-signout { border-top: 0; margin-top: 0; }
 }
