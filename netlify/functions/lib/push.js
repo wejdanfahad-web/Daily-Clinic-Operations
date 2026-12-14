@@ -120,7 +120,7 @@ async function flushPending() {
 }
 
 async function notifyCic(message) {
-  // the CIC, plus whoever is acting as CIC right now (in charge: from 15:00 the day before)
+  // the CIC, plus whoever is acting as CIC right now (in charge: during their session; whole-day Sunday from Thursday)
   const admins = await query(`SELECT staff_id FROM staff WHERE app_role = 'ADMIN' AND employment_status = 'ACTIVE'`);
   const ids = new Set(admins.map((a) => Number(a.staff_id)));
   try { for (const id of await require('./acting').actingStaff(clock())) ids.add(id); } catch { /* CIC still told */ }

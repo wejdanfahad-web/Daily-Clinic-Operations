@@ -566,7 +566,7 @@ function ev(method, { body, query, cookie } = {}) {
   await t('sick leave today: Instruments duty moves to the next in line, CIC told', async () => {
     const http = require('../netlify/functions/lib/http');
     const push = require('../netlify/functions/lib/push');
-    http._setHttpClock(() => new Date('2026-10-20T07:00:00Z')); // Tue 10:00 Riyadh
+    http._setHttpClock(() => new Date('2026-10-20T10:00:00Z')); // Tue 13:00 Riyadh (PM in charge)
     push._setClock(() => new Date('2026-10-20T07:00:00Z'));
     let cancelled = false; const assigned = []; let cicTold = false; let histCalls = 0;
     responder = (sql, b) => {
@@ -690,41 +690,46 @@ function ev(method, { body, query, cookie } = {}) {
     push._setClock(null);
   });
 
-  await t('acting CIC: rule from 15:00 the working day before to the end of the in-charge session', async () => {
+  await t('acting CIC: only during the in-charge session(s); whole-day Sunday from Thursday', async () => {
     const { actingFrom } = require('../netlify/functions/lib/acting');
-    const am = [{ staff_id: 7, work_date: '2026-10-25', session_code: 'AM' }];   // Sunday AM
-    const at = (iso) => actingFrom(am, new Date(iso)).has(7);
-    assert.strictEqual(at('2026-10-22T11:59:00Z'), false, 'Thu 14:59');
-    assert.strictEqual(at('2026-10-22T12:00:00Z'), true, 'Thu 15:00 (working day before Sunday)');
-    assert.strictEqual(at('2026-10-24T09:00:00Z'), true, 'over the weekend');
-    assert.strictEqual(at('2026-10-25T09:59:00Z'), true, 'Sun 12:59');
-    assert.strictEqual(at('2026-10-25T13:29:00Z'), true, 'Sun 16:29: Sunday in charge stays to the end of the shift');
-    assert.strictEqual(at('2026-10-25T13:30:00Z'), false, 'Sun 16:30: over');
-    const pm = [{ staff_id: 7, work_date: '2026-10-26', session_code: 'PM' }];   // Monday
-    assert.strictEqual(actingFrom(pm, new Date('2026-10-26T13:00:00Z')).has(7), true, 'PM: until 16:30');
-    assert.strictEqual(actingFrom(pm, new Date('2026-10-26T13:30:00Z')).has(7), false, 'PM over at 16:30');
-  });
-
-  await t('Sunday in charge: from when assigned to the end of the Sunday shift', async () => {
-    const { actingFrom } = require('../netlify/functions/lib/acting');
-    const sun = [{ staff_id: 9, work_date: '2026-12-13', session_code: 'AM', recorded_at: '2026-12-10 11:20' }];   // recorded Thu 11:20
-    const at = (rows, iso) => actingFrom(rows, new Date(iso)).has(9);
-    assert.strictEqual(at(sun, '2026-12-10T08:19:00Z'), false, 'before it was recorded');
-    assert.strictEqual(at(sun, '2026-12-10T08:20:00Z'), true, 'from the moment it was recorded');
-    assert.strictEqual(at(sun, '2026-12-12T20:00:00Z'), true, 'Saturday night');
-    assert.strictEqual(at(sun, '2026-12-13T13:29:00Z'), true, 'Sun 16:29 (even if only in charge AM)');
-    assert.strictEqual(at(sun, '2026-12-13T13:30:00Z'), false, 'Sun 16:30: over');
-    const mon = [...sun, { staff_id: 9, work_date: '2026-12-14', session_code: 'PM', recorded_at: '2026-12-10 11:20' }];
-    assert.strictEqual(at(mon, '2026-12-13T14:00:00Z'), true, 'in charge Monday too: carries on');
-    assert.strictEqual(at(mon, '2026-12-14T13:29:00Z'), true, 'until Monday 16:29');
-    const tue = [{ staff_id: 9, work_date: '2026-12-15', session_code: 'AM', recorded_at: '2026-12-10 11:20' }];
-    assert.strictEqual(at(tue, '2026-12-14T12:00:00Z'), true, 'other days: from 15:00 the day before');
-    assert.strictEqual(at(tue, '2026-12-14T11:59:00Z'), false, 'other days: not from when recorded');
+    const at = (rows, iso) => actingFrom(rows, new Date(iso)).has(9);   // iso in UTC, Riyadh = +3
+    const row = (date, s, rec) => ({ staff_id: 9, work_date: date, session_code: s, recorded_at: rec });
+    // Tuesday PM only: 12:00-16:30
+    const tuePm = [row('2026-12-15', 'PM')];
+    assert.strictEqual(at(tuePm, '2026-12-15T08:59:00Z'), false, 'Tue 11:59');
+    assert.strictEqual(at(tuePm, '2026-12-15T09:00:00Z'), true, 'Tue 12:00');
+    assert.strictEqual(at(tuePm, '2026-12-15T13:29:00Z'), true, 'Tue 16:29');
+    assert.strictEqual(at(tuePm, '2026-12-15T13:30:00Z'), false, 'Tue 16:30');
+    assert.strictEqual(at(tuePm, '2026-12-14T13:00:00Z'), false, 'not the day before');
+    // AM only: 07:00-12:00
+    const tueAm = [row('2026-12-15', 'AM')];
+    assert.strictEqual(at(tueAm, '2026-12-15T03:59:00Z'), false, '06:59');
+    assert.strictEqual(at(tueAm, '2026-12-15T04:00:00Z'), true, '07:00');
+    assert.strictEqual(at(tueAm, '2026-12-15T09:00:00Z'), false, '12:00');
+    // Thursday whole day: Thu 07:00-16:30 only
+    const thu = [row('2026-12-17', 'AM'), row('2026-12-17', 'PM')];
+    assert.strictEqual(at(thu, '2026-12-17T04:00:00Z'), true, 'Thu 07:00');
+    assert.strictEqual(at(thu, '2026-12-17T13:30:00Z'), false, 'Thu 16:30');
+    // Sunday AM only: Sunday 07:00-12:00 only
+    const sunAm = [row('2026-12-20', 'AM', '2026-12-16 10:00')];
+    assert.strictEqual(at(sunAm, '2026-12-18T12:00:00Z'), false, 'not over the weekend');
+    assert.strictEqual(at(sunAm, '2026-12-20T05:00:00Z'), true, 'Sun 08:00');
+    assert.strictEqual(at(sunAm, '2026-12-20T09:00:00Z'), false, 'Sun 12:00');
+    // Sunday whole day: Thursday 07:00 (or when assigned, if later) to Sunday 16:30
+    const sun = [row('2026-12-20', 'AM', '2026-12-16 10:00'), row('2026-12-20', 'PM', '2026-12-16 10:00')];
+    assert.strictEqual(at(sun, '2026-12-17T03:59:00Z'), false, 'Thu 06:59');
+    assert.strictEqual(at(sun, '2026-12-17T04:00:00Z'), true, 'Thu 07:00');
+    assert.strictEqual(at(sun, '2026-12-19T20:00:00Z'), true, 'Sat 23:00');
+    assert.strictEqual(at(sun, '2026-12-20T13:29:00Z'), true, 'Sun 16:29');
+    assert.strictEqual(at(sun, '2026-12-20T13:30:00Z'), false, 'Sun 16:30');
+    const sunLate = [row('2026-12-20', 'DAY', '2026-12-18 19:15')];   // assigned Friday evening
+    assert.strictEqual(at(sunLate, '2026-12-18T16:14:00Z'), false, 'before it was assigned');
+    assert.strictEqual(at(sunLate, '2026-12-18T16:15:00Z'), true, 'from when it was assigned');
   });
 
   await t('in charge = acting CIC (not logins or appraisals)', async () => {
     const http = require('../netlify/functions/lib/http');
-    http._setHttpClock(() => new Date('2026-10-20T07:00:00Z')); // Tue 10:00 Riyadh
+    http._setHttpClock(() => new Date('2026-10-20T10:00:00Z')); // Tue 13:00 Riyadh (PM in charge)
     const ic = (on) => (sql) => /type_code = 'IN_CHARGE'/.test(sql) ? rows(on ? [{ STAFF_ID: 5, WORK_DATE: '2026-10-20', SESSION_CODE: 'PM' }] : []) : rows([]);
     responder = ic(true);
     let r = await F('history')(ev('GET', { cookie: staff, query: { from: '2026-10-20', to: '2026-10-20' } }));
@@ -734,7 +739,7 @@ function ev(method, { body, query, cookie } = {}) {
     http._setHttpClock(() => new Date('2026-10-20T14:00:00Z')); // 17:00 Riyadh
     r = await F('history')(ev('GET', { cookie: staff, query: { from: '2026-10-20', to: '2026-10-20' } }));
     assert.strictEqual(r.statusCode, 403, 'ends with the session');
-    http._setHttpClock(() => new Date('2026-10-20T07:00:00Z'));
+    http._setHttpClock(() => new Date('2026-10-20T10:00:00Z'));
     responder = ic(false);
     r = await F('history')(ev('GET', { cookie: staff, query: { from: '2026-10-20', to: '2026-10-20' } }));
     assert.strictEqual(r.statusCode, 403, 'not in charge -> staff');
