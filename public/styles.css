@@ -311,3 +311,16 @@ table.mgrid tr.total td { font-family: var(--mono); font-size: 11px; color: var(
   .pl-toolbar > span:not(.badge-day) { display: none; }
   .pl-toolbar > .badge-day { order: 9; flex: 1 1 100%; text-align: center; }
 }
+
+/* Department Protocol chip (phones) — jumps to the timing protocol footer */
+@media (max-width: 700px) {
+  .proto-chip { flex: none; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 2px; border: 0; background: transparent; cursor: pointer; }
+  .proto-chip > span { background: #1F3E3D; color: #9FD8CF; border: 1px solid #3A5856; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 11px; line-height: 1.15; text-align: center; white-space: nowrap; }
+}
+@media (max-width: 700px) {
+  #timing-protocol { scroll-margin-top: 56px; }
+  .top .brand { min-width: 0; flex: 1 1 auto; }
+  .top .brand > svg { flex: none; }
+  .top .brand > div { min-width: 0; }
+  .top .brand small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

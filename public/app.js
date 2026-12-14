@@ -204,7 +204,7 @@ function renderHeader() {
     : S.me.acting ? `${S.me.name} · in charge today`
     : S.me.role === 'ADMIN' ? `${S.me.name} · CIC`
     : `${S.me.name} · Staff${S.me.inCharge ? ' · in charge (' + S.me.inChargeSession + ')' : ''}`;
-  $('authBtn').textContent = S.me ? 'Sign out' : 'Staff sign in';
+  $('authBtn').textContent = S.me ? 'Sign out' : (matchMedia('(max-width: 700px)').matches ? 'Sign in' : 'Staff sign in');
   // phones: the tabs live in a ☰ menu (only when there is more than one), with Sign out at the end
   $('roleLabelM').textContent = $('roleLabel').textContent;
   const many = TABS.filter(tabAllowed).length > 1;
@@ -1472,6 +1472,7 @@ async function render() {
 }
 
 // ---------------------------------------------------------------- start
+$('protoBtn').addEventListener('click', () => { setMenu(false); const f = document.getElementById('timing-protocol'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 $('menuBtn').addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
 $('authBtn').addEventListener('click', async () => {
   if (S.me) {

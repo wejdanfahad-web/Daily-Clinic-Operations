@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=20261214a">
+<link rel="stylesheet" href="/styles.css?v=20261214b">
 </head>
 <body>
 <header class="top">
@@ -24,6 +24,7 @@
       <div><b><span class="d-inline">ENDO Clinic Operations</span><span class="m-inline">ENDO Ops</span></b><small class="d-block">Endodontic Department · Staff, rotations &amp; daily assignments</small><small class="m-block" id="roleLabelM"></small></div>
     </div>
     <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+    <button type="button" id="protoBtn" class="proto-chip m-flex" aria-label="Department protocol: daily timing at the bottom of the page"><span>Department<br>Protocol</span></button>
     <div class="who">
       <div class="date" id="todayLabel"></div>
       <div class="role" id="roleLabel">Public view</div>
@@ -35,7 +36,7 @@
   </div>
 </header>
 <main id="app"><div class="loading">Loading…</div></main>
-  <footer aria-label="Daily standard timing protocol" style="background: #16302F; color: #E6EFEC; margin-top: 8px">
+  <footer id="timing-protocol" aria-label="Daily standard timing protocol" style="background: #16302F; color: #E6EFEC; margin-top: 8px">
     <div style="max-width: 1360px; margin: 0 auto; padding: 22px 24px 26px; display: flex; flex-direction: column; gap: 14px">
       <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px">
         <h2 style="margin: 0; font-size: 16px; font-weight: 600; color: #FFFFFF">Daily Standard Timing Protocol</h2>
@@ -68,11 +69,11 @@
     </div>
   </footer>
 
-<div style="text-align:center;font-size:11px;color:#8A9693;padding:6px 0 14px">Version 14 Dec · Phone layout</div>
+<div style="text-align:center;font-size:11px;color:#8A9693;padding:6px 0 14px">Version 14 Dec · Phone layout · Protocol chip</div>
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
-<script src="/app.js?v=20261214a" defer></script>
-<script src="/lib/names.js?v=20261214a" defer></script>
-<script src="/pages.js?v=20261214a" defer></script>
+<script src="/app.js?v=20261214b" defer></script>
+<script src="/lib/names.js?v=20261214b" defer></script>
+<script src="/pages.js?v=20261214b" defer></script>
 </body>
 </html>
