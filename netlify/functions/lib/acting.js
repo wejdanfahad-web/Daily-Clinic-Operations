@@ -1,5 +1,7 @@
 // Who is acting as CIC right now: the staff assigned "In charge" on a working day, from 15:00 on the
 // previous working day until the end of the session they are in charge of (AM 13:00, PM/DAY 16:30).
+// Sunday's in charge is also the week's back-up CIC: from the moment that assignment was recorded until
+// the end of the following Saturday, so they can make or fix the schedule on Thursday and the weekend.
 const { query } = require('./db');
 
 const SESSION_END = { AM: '13:00', PM: '16:30', DAY: '16:30' };
@@ -13,16 +15,23 @@ const riyadh = (now) => {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 };
 
-// rows: [{ staff_id, work_date 'YYYY-MM-DD', session_code }] -> Set of staff ids acting now
+const isSunday = (iso) => new Date(iso + 'T12:00:00Z').getUTCDay() === 0;
+
+// rows: [{ staff_id, work_date 'YYYY-MM-DD', session_code, recorded_at? 'YYYY-MM-DD HH:MI' }] -> Set of staff ids acting now
 function actingFrom(rows, now) {
   const stamp = riyadh(now);
+  const ids = new Set();
   const end = new Map();     // staff|date -> latest session end that day
   for (const r of rows) {
+    if (isSunday(r.work_date)) {
+      const std = `${prevWorkday(r.work_date)} ${FROM_TIME}`;
+      const from = r.recorded_at && r.recorded_at < std ? r.recorded_at : std;   // from when assigned (or Thu 15:00 rule)
+      if (stamp >= from && stamp < `${addDays(r.work_date, 7)} 00:00`) ids.add(Number(r.staff_id));   // to Saturday night
+    }
     const k = `${r.staff_id}|${r.work_date}`;
     const e = SESSION_END[r.session_code] || '16:30';
     if (!end.has(k) || end.get(k) < e) end.set(k, e);
   }
-  const ids = new Set();
   for (const [k, e] of end) {
     const [sid, date] = k.split('|');
     const start = `${prevWorkday(date)} ${FROM_TIME}`;
@@ -31,14 +40,15 @@ function actingFrom(rows, now) {
   return ids;
 }
 
-// In-charge rows from today up to 4 days ahead (covers a Thursday -> Sunday weekend).
+// In-charge rows from 6 days back (this week's Sunday) up to 4 days ahead (covers a Thursday -> Sunday weekend).
 async function actingStaff(now = new Date(), staffId = null) {
   const today = riyadh(now).slice(0, 10);
   const rows = await query(`
-    SELECT staff_id, TO_CHAR(work_date, 'YYYY-MM-DD') AS work_date, session_code
+    SELECT staff_id, TO_CHAR(work_date, 'YYYY-MM-DD') AS work_date, session_code,
+           TO_CHAR(recorded_at_riyadh, 'YYYY-MM-DD HH24:MI') AS recorded_at
       FROM v_assignments_current
      WHERE type_code = 'IN_CHARGE'
-       AND work_date BETWEEN TO_DATE(:d, 'YYYY-MM-DD') AND TO_DATE(:d, 'YYYY-MM-DD') + 4
+       AND work_date BETWEEN TO_DATE(:d, 'YYYY-MM-DD') - 6 AND TO_DATE(:d, 'YYYY-MM-DD') + 4
        AND (:sid IS NULL OR staff_id = :sid)`, { d: today, sid: staffId });
   return actingFrom(rows, now);
 }

@@ -698,10 +698,26 @@ function ev(method, { body, query, cookie } = {}) {
     assert.strictEqual(at('2026-10-22T12:00:00Z'), true, 'Thu 15:00 (working day before Sunday)');
     assert.strictEqual(at('2026-10-24T09:00:00Z'), true, 'over the weekend');
     assert.strictEqual(at('2026-10-25T09:59:00Z'), true, 'Sun 12:59');
-    assert.strictEqual(at('2026-10-25T10:00:00Z'), false, 'Sun 13:00: AM session over');
-    const pm = [{ staff_id: 7, work_date: '2026-10-25', session_code: 'PM' }];
-    assert.strictEqual(actingFrom(pm, new Date('2026-10-25T13:00:00Z')).has(7), true, 'PM: until 16:30');
-    assert.strictEqual(actingFrom(pm, new Date('2026-10-25T13:30:00Z')).has(7), false, 'PM over at 16:30');
+    assert.strictEqual(at('2026-10-25T10:00:00Z'), true, 'Sun 13:00: Sunday in charge stays on as back-up all week');
+    const pm = [{ staff_id: 7, work_date: '2026-10-26', session_code: 'PM' }];   // Monday
+    assert.strictEqual(actingFrom(pm, new Date('2026-10-26T13:00:00Z')).has(7), true, 'PM: until 16:30');
+    assert.strictEqual(actingFrom(pm, new Date('2026-10-26T13:30:00Z')).has(7), false, 'PM over at 16:30');
+  });
+
+  await t('Sunday in charge = back-up CIC from when assigned to the end of Saturday', async () => {
+    const { actingFrom } = require('../netlify/functions/lib/acting');
+    const sun = [{ staff_id: 9, work_date: '2026-12-13', session_code: 'AM', recorded_at: '2026-12-10 11:20' }];   // recorded Thu 11:20
+    const at = (iso) => actingFrom(sun, new Date(iso)).has(9);
+    assert.strictEqual(at('2026-12-10T08:19:00Z'), false, 'before it was recorded');
+    assert.strictEqual(at('2026-12-10T08:20:00Z'), true, 'from the moment it was recorded');
+    assert.strictEqual(at('2026-12-14T12:00:00Z'), true, 'Mon afternoon (all week)');
+    assert.strictEqual(at('2026-12-17T14:00:00Z'), true, 'Thursday after hours');
+    assert.strictEqual(at('2026-12-19T20:00:00Z'), true, 'Saturday 23:00');
+    assert.strictEqual(at('2026-12-19T21:00:00Z'), false, 'next Sunday 00:00: over');
+    const late = [{ staff_id: 9, work_date: '2026-12-13', session_code: 'AM', recorded_at: '2026-12-13 08:05' }];
+    assert.strictEqual(actingFrom(late, new Date('2026-12-15T09:00:00Z')).has(9), true, 'assigned on Sunday itself: still all week');
+    const tue = [{ staff_id: 9, work_date: '2026-12-15', session_code: 'AM', recorded_at: '2026-12-10 11:20' }];
+    assert.strictEqual(actingFrom(tue, new Date('2026-12-17T14:00:00Z')).has(9), false, 'other days keep the normal rule');
   });
 
   await t('in charge = acting CIC (not logins or appraisals)', async () => {
