@@ -358,6 +358,12 @@ function groupsFor(rows) {
   return [...by.values()];
 }
 
+// "Other" shows the task that was typed for it; other duties add their note after the name.
+function dutyLabel(r, name) {
+  const n = (r.notes || '').trim();
+  if (r.type_code === 'OTHER') return n || name || 'Other';
+  return (name || r.type_name) + (n && !/^Booking #\d+$/.test(n) ? ' · ' + n : '');
+}
 function chipFor(group, homeClinic) {
   const first = group[0];
   const { types } = refMaps();
@@ -368,7 +374,7 @@ function chipFor(group, homeClinic) {
   }
   if (first.type_code === 'IN_CHARGE') return [h('span', { class: 'chip charge' }, bellIcon(), 'In charge')];
   if (t.category === 'UNAVAILABLE') return [h('span', { class: 'chip off' }, t.type_name || first.type_name)];
-  if (t.category === 'DUTY') return [h('span', { class: 'chip duty' }, first.type_name + (first.notes ? ' · ' + first.notes : ''))];
+  if (t.category === 'DUTY') return [h('span', { class: 'chip duty' }, dutyLabel(first, first.type_name))];
   // clinical: one chip per doctor
   return group.map((g) => {
     const away = g.clinic_id && Number(g.clinic_id) !== Number(homeClinic);
@@ -429,7 +435,7 @@ function mChips(group, homeClinic) {
   }
   if (first.type_code === 'IN_CHARGE') return [h('span', { class: 'mchip charge' }, 'In charge')];
   if (t.category === 'UNAVAILABLE') return [h('span', { class: 'mchip off' }, t.type_name || first.type_name)];
-  if (t.category === 'DUTY') return [h('span', { class: 'mchip duty' }, first.type_name)];
+  if (t.category === 'DUTY') return [h('span', { class: 'mchip duty' }, dutyLabel(first, first.type_name))];
   return group.map((g) => h('span', { class: 'mchip', style: catStyle(g.doctor_category) },
     h('span', null, h('b', { class: 'cat' }, catLabel(g.doctor_category)), ' ', g.doctor_name || g.type_name, first.type_code === 'PEDO' ? ' · PEDO' : ''),
     tag(g.clinic_id || homeClinic)));
@@ -770,7 +776,11 @@ function editCell(m, sess) {
       doc2Label.hidden = typeSel.value !== 'SURGERY';
       clinicLabel.hidden = !(t && (t.category === 'CLINICAL' || typeSel.value === 'SURGERY'));
       dayLabel.hidden = !(t && (t.category === 'UNAVAILABLE' || t.category === 'DUTY'));
+      const isOther = typeSel.value === 'OTHER';
+      noteLabel.firstChild.textContent = isOther ? 'Task (shown on the board)' : 'Note';
+      notes.placeholder = isOther ? 'e.g. Competencies with Ms. Bshayer' : 'Optional note for the new assignment';
     };
+    const noteLabel = h('label', { class: 'f' }, 'Note', notes);
     typeSel.addEventListener('change', sync);
     doc1.addEventListener('change', () => {
       // a doctor already placed in another clinic this session → suggest that clinic (shared cell)
@@ -785,11 +795,12 @@ function editCell(m, sess) {
     body.appendChild(h('div', { class: 'grid2' }, doc1Label, doc2Label));
     body.appendChild(clinicLabel);
     body.appendChild(dayLabel);
-    body.appendChild(h('label', { class: 'f' }, 'Note', notes));
+    body.appendChild(noteLabel);
     body.appendChild(msg);
 
     const save = h('button', { type: 'button', class: 'btn dark', onclick: async () => {
       const t = types[typeSel.value];
+      if (typeSel.value === 'OTHER' && !notes.value.trim()) return showErr('Type the task for "Other" (it shows on the board).');
       const ids = [doc1.value, typeSel.value === 'SURGERY' ? doc2.value : ''].filter(Boolean).map(Number);
       if (t.needs_doctor === 'Y' && !ids.length) return showErr(notes.value.trim() && current.length ? 'To add a note to the current assignment, type it in the note box under it (above). This form is only for adding a new one.' : 'Choose the doctor.');
       if (typeSel.value === 'SURGERY' && ids.length === 2 && ids[0] === ids[1]) return showErr('The two doctors must be different.');

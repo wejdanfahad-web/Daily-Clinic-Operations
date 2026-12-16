@@ -27,7 +27,7 @@ const staff = staffNames.map((n, i) => ({ staff_id: i + 1, display_name: n, home
 const clinics = Array.from({ length: 18 }, (_, i) => ({ clinic_id: i + 2, clinic_name: 'Clinic ' + (i + 2) }));
 const types = [
   ['CLINIC', 'Clinic (with doctor)', 'CLINICAL', 'Y'], ['PEDO', 'PEDO clinic', 'CLINICAL', 'Y'], ['SURGERY', 'Surgery', 'SURGERY', 'Y'],
-  ['VITALS', 'Vitals', 'DUTY', 'N'], ['INSTRUMENTS', 'Instruments duty', 'DUTY', 'N'], ['CRASH_CART', 'Crash cart check', 'DUTY', 'N'], ['IN_CHARGE', 'In charge (team leader duties)', 'DUTY', 'N'], ['FLOATER', 'Floater', 'DUTY', 'N'], ['STORE', 'Store', 'DUTY', 'N'],
+  ['VITALS', 'Vitals', 'DUTY', 'N'], ['INSTRUMENTS', 'Instruments duty', 'DUTY', 'N'], ['CRASH_CART', 'Crash cart check', 'DUTY', 'N'], ['IN_CHARGE', 'In charge (team leader duties)', 'DUTY', 'N'], ['FLOATER', 'Floater', 'DUTY', 'N'], ['STORE', 'Store', 'DUTY', 'N'], ['OTHER', 'Other', 'DUTY', 'N'],
   ['ON_LEAVE', 'On leave', 'UNAVAILABLE', 'N'], ['EXCUSE', 'Excuse', 'UNAVAILABLE', 'N'], ['SICK_LEAVE', 'Sick leave (SL)', 'UNAVAILABLE', 'N'],
 ].map(([type_code, type_name, category, needs_doctor], i) => ({ type_code, type_name, category, needs_doctor, sort_order: i }));
 const T = Object.fromEntries(types.map((t) => [t.type_code, t]));

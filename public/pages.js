@@ -15,7 +15,7 @@ function draftChips(entry, homeClinic) {
     entry.clinic_id ? h('span', { class: 'tag' }, 'Cl ' + entry.clinic_id) : null)];
   if (entry.type_code === 'IN_CHARGE') return [h('span', { class: 'chip charge' }, bellIcon(), 'In charge')];
   if (t.category === 'UNAVAILABLE') return [h('span', { class: 'chip off' }, t.type_name)];
-  if (t.category === 'DUTY') return [h('span', { class: 'chip duty' }, t.type_name + (entry.notes ? ' · ' + entry.notes : ''))];
+  if (t.category === 'DUTY') return [h('span', { class: 'chip duty' }, dutyLabel({ ...entry, type_name: t.type_name }, t.type_name))];
   return (entry.doctor_ids || []).map((id) => {
     const d = docs[id] || { display_name: '?', category_code: null };
     const away = entry.clinic_id && Number(entry.clinic_id) !== Number(homeClinic);
@@ -94,6 +94,7 @@ function entryEditor({ title, entries, homeClinic, staffList, onSave, onMove, us
       const t = types[typeSel.value];
       const ids = [doc1.value, typeSel.value === 'SURGERY' ? doc2.value : ''].filter(Boolean).map(Number);
       if (t.needs_doctor === 'Y' && !ids.length) return showErr('Choose the doctor.');
+      if (typeSel.value === 'OTHER' && !notes.value.trim()) return showErr('Type the task for "Other" in the note box (it shows on the board).');
       if (ids.length === 2 && ids[0] === ids[1]) return showErr('The two doctors must be different.');
       if (t.category === 'UNAVAILABLE') list = [];
       list.push({ type_code: typeSel.value, doctor_ids: ids, clinic_id: clinicL.hidden ? null : Number(clinicSel.value) || null, notes: notes.value || '' });
