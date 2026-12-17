@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ENDO Clinic Operations · Full data export</title>
+<style>
+  :root { --ink:#17262B; --muted:#4F5D5A; --line:#DDE1DC; --bg:#F3F4F1; --brand:#16302F; --teal:#0E6B66; --ok:#1F5145; --okbg:#DCEFE8; --bad:#7A1E2C; --badbg:#FBE3E1; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 'IBM Plex Sans', system-ui, sans-serif; }
+  header { background:var(--brand); color:#F3F4F1; padding:14px 16px; } header div { max-width:760px; margin:0 auto; }
+  header b { font-size:16px; } header small { display:block; color:#A9C4C0; font-size:12px; }
+  main { max-width:760px; margin:0 auto; padding:20px 16px; display:grid; gap:16px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; }
+  button { height:44px; padding:0 16px; border-radius:8px; border:0; background:var(--teal); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button[disabled] { opacity:.55; cursor:not-allowed; }
+  table { width:100%; border-collapse:collapse; font-size:13px; } td { padding:6px; border-bottom:1px solid #E6E9E4; }
+  td.n { text-align:right; font-family:ui-monospace, monospace; }
+  .msg { padding:10px 12px; border-radius:8px; } .ok { background:var(--okbg); color:var(--ok); } .bad { background:var(--badbg); color:var(--bad); }
+</style>
+</head>
+<body>
+<header><div><b>ENDO Clinic Operations</b><small>Full data export · for the move to Power Apps · read-only</small></div></header>
+<main>
+  <section>
+    <p>Downloads every table (assignments, bookings, equipment, PPM history, checklists, appraisals and the rest) into one file. Nothing in the database is changed. Sign in as the CIC on the main page first.</p>
+    <button id="go">Export all data</button>
+    <p id="msg"></p>
+  </section>
+  <section><table id="t"></table></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+async function get(url) {
+  const r = await fetch(url, { credentials: 'same-origin' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+$('go').onclick = async () => {
+  $('go').disabled = true; $('msg').className = ''; $('msg').textContent = 'Exporting…';
+  try {
+    const { tables } = await get('/api/export-data');
+    const out = { exported_at: new Date().toISOString(), source: location.host, tables: {} };
+    $('t').innerHTML = tables.map((n) => `<tr><td>${n}</td><td class="n" id="c_${n}">…</td></tr>`).join('');
+    for (const name of tables) {
+      const rows = [];
+      for (let offset = 0; ; offset += 1000) {
+        const page = await get(`/api/export-data?table=${name}&offset=${offset}`);
+        rows.push(...page.rows);
+        $('c_' + name).textContent = rows.length;
+        if (!page.more) break;
+      }
+      out.tables[name] = rows;
+    }
+    const total = Object.values(out.tables).reduce((a, r) => a + r.length, 0);
+    const blob = new Blob([JSON.stringify(out)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'endo-export-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.click();
+    $('msg').className = 'msg ok';
+    $('msg').textContent = `Done: ${total} rows from ${tables.length} tables. Keep this file safe; it is your full backup.`;
+  } catch (e) {
+    $('msg').className = 'msg bad'; $('msg').textContent = 'Stopped: ' + e.message;
+  } finally { $('go').disabled = false; }
+};
+</script>
+</body>
+</html>
