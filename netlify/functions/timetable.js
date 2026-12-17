@@ -8,7 +8,7 @@
 //   { action: "delete_entry", timetable_id }
 //   { action: "confirm", semester_id }    the planner only uses confirmed semesters
 //   { action: "save_alias", alias, doctor_id }              remember how a timetable name maps to a doctor
-//   { action: "add_doctor", display_name, category_code, alias }   add a new doctor found in the timetable
+//   { action: "add_doctor", display_name, category_code, max_assistants?, alias? }   add a doctor (from the timetable or by hand)
 // The clinic is optional: the department timetable lists who is present; the CIC places them in clinics.
 const { query, one, exec } = require('./lib/db');
 const { handler, json, parseBody, HttpError, requireCic, isIsoDate } = require('./lib/http');
@@ -115,22 +115,29 @@ END;`, { sem, js: JSON.stringify(uniq.map((r) => ({ d: r.doctor_id, w: r.weekday
       const title = /^prof/i.test(raw) ? 'PROF' : 'DR';
       const name = (/^(dr|prof)\.?\s/i.test(raw) ? raw : 'Dr. ' + raw).slice(0, 60);
       const cat = b.category_code ? String(b.category_code).toUpperCase() : null;
+      const max = [1, 2, 3, 4].includes(Number(b.max_assistants)) ? Number(b.max_assistants) : null;
       await exec(`
 DECLARE
   l_id NUMBER;
+  l_n  VARCHAR2(60)  := :n;
+  l_c  VARCHAR2(5)   := :c;
+  l_a  VARCHAR2(120) := :a;
+  l_by VARCHAR2(60)  := :by;
 BEGIN
   BEGIN
-    SELECT doctor_id INTO l_id FROM doctors WHERE UPPER(display_name) = UPPER(:n);
+    SELECT doctor_id INTO l_id FROM doctors WHERE UPPER(display_name) = UPPER(l_n);
+    UPDATE doctors SET is_active = 'Y', category_code = NVL(category_code, l_c), updated_at = SYSTIMESTAMP WHERE doctor_id = l_id;
   EXCEPTION WHEN NO_DATA_FOUND THEN
-    INSERT INTO doctors (display_name, full_name, title, category_code) VALUES (:n, :full, :t, :c) RETURNING doctor_id INTO l_id;
+    INSERT INTO doctors (display_name, full_name, title, category_code, max_assistants)
+    VALUES (l_n, :full, :t, l_c, NVL(:mx, 1)) RETURNING doctor_id INTO l_id;
   END;
-  IF :a IS NOT NULL THEN
-    MERGE INTO doctor_aliases x USING (SELECT :a AS alias_norm FROM dual) s ON (x.alias_norm = s.alias_norm)
+  IF l_a IS NOT NULL THEN
+    MERGE INTO doctor_aliases x USING (SELECT l_a AS alias_norm FROM dual) s ON (x.alias_norm = s.alias_norm)
     WHEN MATCHED THEN UPDATE SET doctor_id = l_id
-    WHEN NOT MATCHED THEN INSERT (alias_norm, doctor_id, created_by) VALUES (:a, l_id, :by);
+    WHEN NOT MATCHED THEN INSERT (alias_norm, doctor_id, created_by) VALUES (l_a, l_id, l_by);
   END IF;
   COMMIT;
-END;`, { n: name, full: b.alias ? String(b.alias).slice(0, 120) : null, t: title, c: cat, a: b.alias ? normAlias(b.alias).slice(0, 120) : null, by });
+END;`, { n: name, full: b.alias ? String(b.alias).slice(0, 120) : null, t: title, c: cat, mx: max, a: b.alias ? normAlias(b.alias).slice(0, 120) : null, by });
       const row = await one(`SELECT doctor_id, display_name, category_code, max_assistants FROM doctors WHERE UPPER(display_name) = UPPER(:n)`, { n: name });
       return json(200, { ok: true, doctor: row });
     }

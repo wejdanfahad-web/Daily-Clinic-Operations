@@ -100,8 +100,7 @@ function requireRealCic(event) {
   return s;
 }
 
-// Staff assigned "In charge" act as the CIC from 15:00 the working day before until the end of
-// their in-charge session (see lib/acting.js).
+// Staff assigned "In charge" act as the CIC during their in-charge session(s) (see lib/acting.js).
 const actingCache = new Map();   // staff id -> { until, yes }
 async function actingCic(s) {
   if (!s || s.role === 'ADMIN' || s.mustChange) return false;

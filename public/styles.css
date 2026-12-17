@@ -328,3 +328,9 @@ table.mgrid tr.total td { font-family: var(--mono); font-size: 11px; color: var(
   body.menu-open .menu-proto { border-top: 1px solid var(--line); border-radius: 0; margin-top: 8px; }
   body.menu-open .menu-proto + .menu-signout { border-top: 0; margin-top: 0; }
 }
+
+/* "+ New doctor" inside assignment forms */
+.newdoc-wrap { margin: -4px 0 6px; }
+.newdoc-wrap .linkish { font-size: 13px; padding: 6px 0; min-height: 32px; }
+.newdoc { margin-top: 6px; padding: 10px 12px; border: 1px dashed #9BD3C2; border-radius: 10px; background: #F4FAF8; }
+.newdoc .actions { margin-top: 10px; }

@@ -657,6 +657,46 @@ async function renderAssign(app) {
 }
 
 // ---------- CIC cell editor
+// "＋ New doctor": add a doctor who is not in the timetable, right from an assignment form.
+// onAdded(doctor) runs once they are saved and in S.ref.doctors.
+function newDoctorBox(onAdded) {
+  const name = h('input', { class: 'in', maxlength: 60, placeholder: 'e.g. Dr. Lina', autocomplete: 'off' });
+  const cats = (S.ref.categories || []).map((c) => c.category_code);
+  const level = h('select', { class: 'in' }, h('option', { value: '' }, 'Level…'), cats.map((c) => h('option', { value: c }, c)));
+  const max = h('select', { class: 'in', 'aria-label': 'Assistants per session' }, [1, 2].map((n) => h('option', { value: n }, n === 1 ? '1 assistant' : '2 assistants')));
+  const msg = h('div', { class: 'msg bad', hidden: true, role: 'alert' });
+  const form = h('div', { class: 'newdoc', hidden: true },
+    h('label', { class: 'f' }, 'Name to show on the board', name),
+    h('div', { class: 'grid2' }, h('label', { class: 'f' }, 'Level', level), h('label', { class: 'f' }, 'Assistants', max)),
+    msg);
+  const toggle = h('button', { type: 'button', class: 'linkish', 'aria-expanded': 'false' }, '＋ New doctor (not in the list)');
+  const save = h('button', { type: 'button', class: 'btn small dark', onclick: async () => {
+    msg.hidden = true;
+    const n = name.value.trim();
+    if (!n) { msg.textContent = 'Type the doctor\'s name.'; msg.hidden = false; return; }
+    if (!level.value) { msg.textContent = 'Choose the level (PG, BD, FC or SP).'; msg.hidden = false; return; }
+    save.disabled = true;
+    try {
+      const r = await api('timetable', { method: 'POST', body: { action: 'add_doctor', display_name: n, category_code: level.value, max_assistants: Number(max.value) } });
+      const d = r.doctor;
+      if (!S.ref.doctors.some((x) => Number(x.doctor_id) === Number(d.doctor_id))) {
+        S.ref.doctors.push(d);
+        S.ref.doctors.sort((a, b) => a.display_name.localeCompare(b.display_name));
+      }
+      S.ref._maps = null;
+      toast(`${d.display_name} added to the doctors list.`);
+      name.value = ''; level.value = ''; form.hidden = true; toggle.setAttribute('aria-expanded', 'false');
+      onAdded && onAdded(d);
+    } catch (e) { msg.textContent = e.message; msg.hidden = false; }
+    save.disabled = false;
+  } }, 'Add doctor');
+  form.appendChild(h('div', { class: 'actions', style: { justifyContent: 'flex-start' } }, save));
+  toggle.addEventListener('click', () => {
+    form.hidden = !form.hidden; toggle.setAttribute('aria-expanded', String(!form.hidden));
+    if (!form.hidden) name.focus();
+  });
+  return h('div', { class: 'newdoc-wrap' }, toggle, form);
+}
 function editCell(m, sess) {
   const { types, docs } = refMaps();
   const date = S.date;
@@ -765,6 +805,10 @@ function editCell(m, sess) {
     const notes = h('input', { class: 'in', maxlength: 120, placeholder: 'Optional note for the new assignment' });
 
     const doc1Label = h('label', { class: 'f' }, 'Doctor', doc1);
+    const newDoc = newDoctorBox((d) => {
+      for (const sel of [doc1, doc2]) { const v = sel.value; sel.replaceChildren(...docOpts()); sel.value = v; }
+      doc1.value = d.doctor_id; doc1.dispatchEvent(new Event('change'));
+    });
     const doc2Label = h('label', { class: 'f' }, 'Assisted by (2nd doctor)', doc2);
     const clinicLabel = h('label', { class: 'f' }, 'Clinic', clinicSel);
     const dayLabel = h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', fontSize: '13px' } }, wholeDay, 'Whole day (AM + PM)');
@@ -774,6 +818,7 @@ function editCell(m, sess) {
       doc1Label.hidden = !needsDoc;
       doc1Label.firstChild.textContent = typeSel.value === 'SURGERY' ? 'Operator' : 'Doctor';
       doc2Label.hidden = typeSel.value !== 'SURGERY';
+      newDoc.hidden = !needsDoc;
       clinicLabel.hidden = !(t && (t.category === 'CLINICAL' || typeSel.value === 'SURGERY'));
       dayLabel.hidden = !(t && (t.category === 'UNAVAILABLE' || t.category === 'DUTY'));
       const isOther = typeSel.value === 'OTHER';
@@ -793,6 +838,7 @@ function editCell(m, sess) {
     body.appendChild(h('div', { class: 'f', style: { fontSize: '12px', color: '#4F5D5A', marginTop: '6px' } }, 'Add'));
     body.appendChild(h('label', { class: 'f' }, 'Type', typeSel));
     body.appendChild(h('div', { class: 'grid2' }, doc1Label, doc2Label));
+    body.appendChild(newDoc);
     body.appendChild(clinicLabel);
     body.appendChild(dayLabel);
     body.appendChild(noteLabel);

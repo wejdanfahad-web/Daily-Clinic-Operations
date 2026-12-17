@@ -82,9 +82,14 @@ function entryEditor({ title, entries, homeClinic, staffList, onSave, onMove, us
     const doc1L = h('label', { class: 'f' }, 'Doctor', doc1);
     const doc2L = h('label', { class: 'f' }, 'Assisted by (2nd doctor)', doc2);
     const clinicL = h('label', { class: 'f' }, 'Clinic', clinicSel);
+    const newDoc = newDoctorBox((d) => {
+      for (const sel of [doc1, doc2]) { const v = sel.value; sel.replaceChildren(...docOpts()); sel.value = v; }
+      doc1.value = d.doctor_id; doc1.dispatchEvent(new Event('change'));
+    });
     const sync = () => {
       const t = types[typeSel.value];
       doc1L.hidden = !(t && t.needs_doctor === 'Y');
+      newDoc.hidden = doc1L.hidden;
       doc2L.hidden = typeSel.value !== 'SURGERY';
       clinicL.hidden = !(t && (t.category === 'CLINICAL' || typeSel.value === 'SURGERY'));
     };
@@ -101,7 +106,7 @@ function entryEditor({ title, entries, homeClinic, staffList, onSave, onMove, us
       doc1.value = ''; doc2.value = ''; notes.value = ''; paint(); suggestClinic();
     } }, '+ Add to this cell');
     body.append(h('div', { class: 'f', style: { fontSize: '12px', color: '#4F5D5A', marginTop: '6px' } }, 'Add'),
-      h('label', { class: 'f' }, 'Type', typeSel), h('div', { class: 'grid2' }, doc1L, doc2L), clinicL, h('label', { class: 'f' }, 'Note', notes),
+      h('label', { class: 'f' }, 'Type', typeSel), h('div', { class: 'grid2' }, doc1L, doc2L), newDoc, clinicL, h('label', { class: 'f' }, 'Note', notes),
       h('div', null, add), msg,
       h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', onclick: close }, 'Cancel'),
         h('button', { type: 'button', class: 'btn dark', onclick: () => { onSave(list); close(); } }, 'Done')));
@@ -834,6 +839,10 @@ PAGES.timetable = async function renderTimetable(app) {
 
   app.appendChild(h('div', { class: 'page-title' }, h('h2', null, 'Semester timetable'),
     h('span', { class: 'note' }, 'CIC only · the planner uses the confirmed timetable to plan every day ahead')));
+  app.appendChild(h('div', { class: 'card pad' },
+    h('b', null, 'Doctors not in the timetable'),
+    h('span', { class: 'note' }, `Add a visiting or new doctor so you can assign them on the board and in the planner. ${S.ref.doctors.length} doctors in the list now.`),
+    newDoctorBox(() => render())));
 
   // ---- top card: semester + upload (mockup layout)
   const pick = h('select', { class: 'in' }, TT.semesters.map((s) => h('option', { value: s.semester_id }, `${s.semester_name}${s.confirmed_at ? ' ✓' : ''}`)));
