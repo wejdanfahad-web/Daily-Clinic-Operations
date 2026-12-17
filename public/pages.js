@@ -839,10 +839,6 @@ PAGES.timetable = async function renderTimetable(app) {
 
   app.appendChild(h('div', { class: 'page-title' }, h('h2', null, 'Semester timetable'),
     h('span', { class: 'note' }, 'CIC only · the planner uses the confirmed timetable to plan every day ahead')));
-  app.appendChild(h('div', { class: 'card pad' },
-    h('b', null, 'Doctors not in the timetable'),
-    h('span', { class: 'note' }, `Add a visiting or new doctor so you can assign them on the board and in the planner. ${S.ref.doctors.length} doctors in the list now.`),
-    newDoctorBox(() => render())));
 
   // ---- top card: semester + upload (mockup layout)
   const pick = h('select', { class: 'in' }, TT.semesters.map((s) => h('option', { value: s.semester_id }, `${s.semester_name}${s.confirmed_at ? ' ✓' : ''}`)));
@@ -886,6 +882,7 @@ PAGES.timetable = async function renderTimetable(app) {
   // ---- saved timetable
   if (!TT.entries.length) {
     app.appendChild(h('div', { class: 'card', style: { padding: '32px', textAlign: 'center', color: '#4F5D5A', borderStyle: 'dashed' } }, 'No timetable saved for this semester yet. Upload the department timetable above.'));
+    if (sem) app.appendChild(addDoctorToTimetable(sem, S.ref.doctors));
     return;
   }
   const byKey = new Map();
@@ -912,13 +909,53 @@ PAGES.timetable = async function renderTimetable(app) {
         } catch (e) { toast(e.message); }
       },
     })));
-  const ad = h('select', { class: 'in', style: { width: 'auto' } }, h('option', { value: '' }, 'Add a doctor to the grid…'), forgotten.map((d) => h('option', { value: d.doctor_id }, d.display_name)));
-  ad.addEventListener('change', async () => {
-    if (!ad.value) return;
-    try { await api('timetable', { method: 'POST', body: { action: 'add_entry', semester_id: TT.sel, doctor_id: Number(ad.value), weekday: 0, session: 'AM' } }); TT.entries = null; render(); toast('Added for Sunday AM. Tap boxes to set the right sessions.'); } catch (e) { toast(e.message); }
-  });
-  if (forgotten.length) app.appendChild(h('div', null, ad));
+  app.appendChild(addDoctorToTimetable(sem, forgotten));
 };
+
+// Add a doctor (new to the department, or already in the list) to this semester's timetable,
+// with the clinic for each session they work.
+function addDoctorToTimetable(sem, notYet) {
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
+  const who = h('select', { class: 'in' }, h('option', { value: 'NEW' }, '＋ New doctor (not in the list)'),
+    notYet.length ? h('optgroup', { label: 'Already in the doctors list' }, notYet.map((d) => h('option', { value: d.doctor_id }, `${d.display_name}${d.category_code ? ' · ' + d.category_code : ''}`))) : null);
+  const name = h('input', { class: 'in', maxlength: 60, placeholder: 'e.g. Dr. Lina', autocomplete: 'off' });
+  const level = h('select', { class: 'in' }, h('option', { value: '' }, 'Level…'), (S.ref.categories || []).map((c) => h('option', { value: c.category_code }, c.category_code)));
+  const max = h('select', { class: 'in' }, [1, 2].map((n) => h('option', { value: n }, n === 1 ? '1 assistant' : '2 assistants')));
+  const newFields = h('div', { class: 'grid3' }, h('label', { class: 'f' }, 'Name to show on the board', name), h('label', { class: 'f' }, 'Level', level), h('label', { class: 'f' }, 'Assistants', max));
+  who.addEventListener('change', () => { newFields.hidden = who.value !== 'NEW'; });
+  const clinicSel = () => h('select', { class: 'in tt-cl' }, h('option', { value: '' }, '—'), h('option', { value: '0' }, 'No clinic set'), S.ref.clinics.map((c) => h('option', { value: c.clinic_id }, c.clinic_name.replace(/^Clinic /, 'Cl '))));
+  const cells = {};
+  const tbody = h('tbody', null, DAYS.map((d, wd) => h('tr', null, h('th', { scope: 'row' }, d),
+    ['AM', 'PM'].map((sess) => { const sel = clinicSel(); sel.setAttribute('aria-label', `${d} ${sess} clinic`); cells[`${wd}|${sess}`] = sel; return h('td', null, sel); }))));
+  const msg = h('div', { class: 'msg bad', hidden: true, role: 'alert' });
+  const err = (t) => { msg.textContent = t; msg.hidden = false; };
+  const save = h('button', { type: 'button', class: 'btn dark', onclick: async () => {
+    msg.hidden = true;
+    const picks = Object.entries(cells).filter(([, sel]) => sel.value !== '').map(([k, sel]) => { const [wd, sess] = k.split('|'); return { weekday: Number(wd), session: sess, clinic_id: Number(sel.value) || null }; });
+    if (who.value === 'NEW' && !name.value.trim()) return err('Type the doctor\'s name.');
+    if (who.value === 'NEW' && !level.value) return err('Choose the level (PG, BD, FC or SP).');
+    if (!picks.length) return err('Choose a clinic for at least one session (Sunday–Thursday, AM or PM).');
+    save.disabled = true;
+    try {
+      let id = Number(who.value), label;
+      if (who.value === 'NEW') {
+        const r = await api('timetable', { method: 'POST', body: { action: 'add_doctor', display_name: name.value.trim(), category_code: level.value, max_assistants: Number(max.value) } });
+        id = Number(r.doctor.doctor_id); label = r.doctor.display_name;
+        if (!S.ref.doctors.some((x) => Number(x.doctor_id) === id)) { S.ref.doctors.push(r.doctor); S.ref.doctors.sort((a, b) => a.display_name.localeCompare(b.display_name)); }
+        S.ref._maps = null;
+      } else label = (refMaps().docs[id] || {}).display_name || 'Doctor';
+      for (const p of picks) await api('timetable', { method: 'POST', body: { action: 'add_entry', semester_id: sem.semester_id, doctor_id: id, ...p } });
+      toast(`${label} added to ${sem.semester_name}: ${picks.length} session${picks.length === 1 ? '' : 's'}.`);
+      TT.entries = null; render();
+    } catch (e) { err(e.message); save.disabled = false; }
+  } }, 'Add to timetable');
+  return h('section', { class: 'card pad tt-add' },
+    h('h2', { style: { fontSize: '16px', margin: 0 } }, 'Add a doctor to this timetable'),
+    h('span', { class: 'note' }, 'For a doctor new to the department, or one missing from the uploaded file. Pick their clinic for each session they work; leave the rest as —.'),
+    h('label', { class: 'f' }, 'Doctor', who), newFields,
+    h('div', { class: 'scroll-x' }, h('table', { class: 'grid tt-add-grid' }, h('thead', null, h('tr', null, h('th', null, ''), h('th', { scope: 'col' }, 'AM'), h('th', { scope: 'col' }, 'PM'))), tbody)),
+    msg, h('div', { class: 'actions', style: { justifyContent: 'flex-start' } }, save));
+}
 
 function statCard(label, value, color) {
   return h('div', { class: 'kpi' }, h('div', { class: 'l' }, label), h('div', { class: 'v', style: { fontSize: '22px', color: color || '#17262B' } }, value));

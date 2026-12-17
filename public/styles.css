@@ -334,3 +334,12 @@ table.mgrid tr.total td { font-family: var(--mono); font-size: 11px; color: var(
 .newdoc-wrap .linkish { font-size: 13px; padding: 6px 0; min-height: 32px; }
 .newdoc { margin-top: 6px; padding: 10px 12px; border: 1px dashed #9BD3C2; border-radius: 10px; background: #F4FAF8; }
 .newdoc .actions { margin-top: 10px; }
+
+/* Timetable: add a doctor with their sessions */
+.tt-add { display: flex; flex-direction: column; gap: 10px; }
+.tt-add .grid3 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
+.tt-add-grid { max-width: 520px; }
+.tt-add-grid th[scope="row"] { text-align: left; white-space: nowrap; padding-right: 10px; }
+.tt-add-grid td { padding: 4px; }
+.tt-add-grid .in { min-width: 92px; }
+@media (max-width: 700px) { .tt-add .grid3 { grid-template-columns: 1fr 1fr; } .tt-add .grid3 > :first-child { grid-column: 1 / -1; } }
